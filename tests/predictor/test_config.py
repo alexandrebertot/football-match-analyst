@@ -101,6 +101,7 @@ def test_load_training_config_reads_a_valid_file(tmp_path: Path) -> None:
     assert config.model.learning_rate == 0.1
     assert config.training.early_stopping_rounds is None
     assert config.training.half_life_seasons is None
+    assert config.training.no_fans_weight == 1
 
 
 @pytest.mark.parametrize(
@@ -112,6 +113,8 @@ def test_load_training_config_reads_a_valid_file(tmp_path: Path) -> None:
         ("  - away_points_avg", "  - away_points_av"),
         ("early_stopping_rounds: null", "early_stopping_rounds: 0"),
         ("early_stopping_rounds: null", "early_stopping_rounds: null\n  half_life_seasons: 0"),
+        ("early_stopping_rounds: null", "early_stopping_rounds: null\n  no_fans_weight: 0"),
+        ("early_stopping_rounds: null", "early_stopping_rounds: null\n  no_fans_weight: 1.5"),
     ],
     ids=[
         "missing-hyperparameter",
@@ -120,6 +123,8 @@ def test_load_training_config_reads_a_valid_file(tmp_path: Path) -> None:
         "unknown-feature",
         "non-positive-early-stopping",
         "non-positive-half-life",
+        "zero-no-fans-weight",
+        "no-fans-weight-above-one",
     ],
 )
 def test_load_training_config_rejects_invalid_files(tmp_path: Path, old: str, new: str) -> None:
