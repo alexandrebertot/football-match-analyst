@@ -498,6 +498,7 @@ def test_predict_match_finds_both_teams_and_returns_the_whole_prediction(
 
     assert (prediction["home_team"], prediction["away_team"]) == ("PSG", "Marseille")
     assert prediction["home_win"] == 0.5
+    assert prediction["elo_ratings"] == {"PSG": 1712, "Marseille": 1583}
     assert prediction["recent_form_matches"] == 5
     assert prediction["recent_form"]["Marseille"]["points_per_match"] == 1.4
     home, away, kickoff = fake_predictor.requests[0]
