@@ -51,6 +51,7 @@ class FakePredictor:
             "home_win": 0.5,
             "draw": 0.3,
             "away_win": 0.2,
+            "elo_ratings": {home["shortName"]: 1712, away["shortName"]: 1583},
             "recent_form_matches": 5,
             "recent_form": {
                 home["shortName"]: {"points_per_match": 2.2, "shots_on_target_per_match": 5.4},

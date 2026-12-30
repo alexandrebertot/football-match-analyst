@@ -348,10 +348,11 @@ TOOL_SCHEMAS = [
             "name": "predict_match",
             "description": (
                 "Predict the outcome of a league match with a machine learning model: "
-                "probabilities of a home win, a draw and an away win, plus, for each team, the "
-                "recent form the model used: averages over its last `recent_form_matches` "
-                "matches, home and away games combined. These are estimates, not certainties: "
-                "present them as such."
+                "probabilities of a home win, a draw and an away win, plus what the model knows "
+                "of each team. `elo_ratings` is its long-term strength: 1500 is the average of "
+                "its league, higher is stronger. `recent_form` is its averages over its last "
+                "`recent_form_matches` matches, home and away games combined. These are "
+                "estimates, not certainties: present them as such."
             ),
             "parameters": {
                 "type": "object",

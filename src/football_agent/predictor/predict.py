@@ -8,18 +8,17 @@ from lightgbm import LGBMClassifier
 
 from football_agent.predictor.data import load_history
 from football_agent.predictor.evaluation import OUTCOMES
-from football_agent.predictor.features import build_features
+from football_agent.predictor.features import ELO_COLUMNS, build_features
 from football_agent.predictor.registry import load_champion
 from football_agent.predictor.teams import load_team_names
 
-# How each per-match statistic of a team is named for the LLM: explicit, with its unit.
+# How each averaged statistic of a team is named for the LLM: explicit, with its unit.
 STAT_LABELS = {
     "points": "points_per_match",
     "goals_for": "goals_scored_per_match",
     "goals_against": "goals_conceded_per_match",
     "shots_on_target_for": "shots_on_target_per_match",
     "shots_on_target_against": "shots_on_target_conceded_per_match",
-    "elo": "elo_rating",
 }
 
 
@@ -43,7 +42,7 @@ def upcoming_match_features(
 def readable_form(
     features: pd.Series, home_team: str, away_team: str
 ) -> dict[str, dict[str, float | None]]:
-    """Group a match's features by team, under names that an LLM cannot misread."""
+    """Group a match's averages by team, under names that an LLM cannot misread."""
     form: dict[str, dict[str, float | None]] = {home_team: {}, away_team: {}}
     for name, value in features.items():
         side, stat = name.removesuffix("_avg").split("_", 1)
@@ -51,6 +50,14 @@ def readable_form(
         # NaN is not valid JSON for the LLM: a team without history gets null instead.
         form[team][STAT_LABELS[stat]] = None if pd.isna(value) else round(float(value), 2)
     return form
+
+
+def readable_elo(features: pd.Series, home_team: str, away_team: str) -> dict[str, int | None]:
+    """Each team's Elo rating, or None for a team that no season of the history covers."""
+    return {
+        team: None if pd.isna(rating) else round(rating)
+        for team, rating in zip([home_team, away_team], features[ELO_COLUMNS], strict=True)
+    }
 
 
 @dataclass
@@ -82,9 +89,10 @@ class MatchPredictor:
             "home_win": round(float(probabilities["H"]), 3),
             "draw": round(float(probabilities["D"]), 3),
             "away_win": round(float(probabilities["A"]), 3),
+            "elo_ratings": readable_elo(features.iloc[0], home["shortName"], away["shortName"]),
             "recent_form_matches": self.form_window,
             "recent_form": readable_form(
-                model_features.iloc[0], home["shortName"], away["shortName"]
+                model_features.iloc[0].filter(like="_avg"), home["shortName"], away["shortName"]
             ),
         }
 

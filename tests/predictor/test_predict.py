@@ -5,10 +5,11 @@ import pandas as pd
 import pytest
 
 from football_agent.predictor.config import TrainingConfig
-from football_agent.predictor.features import FEATURE_COLUMNS, build_features
+from football_agent.predictor.features import AVERAGE_COLUMNS, FEATURE_COLUMNS, build_features
 from football_agent.predictor.predict import (
     STAT_LABELS,
     MatchPredictor,
+    readable_elo,
     readable_form,
     upcoming_match_features,
 )
@@ -62,13 +63,15 @@ def predictor(
     )
 
 
-def test_predict_gives_outcome_probabilities_and_each_team_recent_form(
+def test_predict_gives_outcome_probabilities_and_what_the_model_knows_of_each_team(
     predictor: MatchPredictor,
 ) -> None:
     prediction = predictor.predict(PSG, LYON, date(2019, 9, 1))
 
     total = prediction["home_win"] + prediction["draw"] + prediction["away_win"]
     assert total == pytest.approx(1.0, abs=0.002)
+    assert list(prediction["elo_ratings"]) == ["PSG", "Olympique Lyon"]
+    assert all(isinstance(rating, int) for rating in prediction["elo_ratings"].values())
     assert prediction["recent_form_matches"] == 5
     assert list(prediction["recent_form"]) == ["PSG", "Olympique Lyon"]
     psg_form = prediction["recent_form"]["PSG"]
@@ -81,12 +84,13 @@ def test_predict_turns_missing_history_into_null_statistics(predictor: MatchPred
 
     prediction = predictor.predict(bastia, LYON, date(2019, 9, 1))
 
+    assert prediction["elo_ratings"]["Bastia"] is None
     assert prediction["recent_form"]["Bastia"]["points_per_match"] is None
     assert prediction["recent_form"]["Olympique Lyon"]["points_per_match"] is not None
 
 
-def test_every_feature_has_a_name_for_the_llm() -> None:
-    stats = {name.removesuffix("_avg").split("_", 1)[1] for name in FEATURE_COLUMNS}
+def test_every_average_has_a_name_for_the_llm() -> None:
+    stats = {name.removesuffix("_avg").split("_", 1)[1] for name in AVERAGE_COLUMNS}
 
     assert set(STAT_LABELS) == stats
 
@@ -107,6 +111,12 @@ def test_readable_form_groups_features_by_team_under_explicit_names() -> None:
         "PSG": {"points_per_match": 1.6, "shots_on_target_conceded_per_match": 3.4},
         "Marseille": {"points_per_match": 0.6, "shots_on_target_conceded_per_match": None},
     }
+
+
+def test_readable_elo_gives_each_team_its_own_rounded_rating() -> None:
+    features = pd.Series({"home_elo": 1711.6, "away_elo": float("nan")})
+
+    assert readable_elo(features, "PSG", "Bastia") == {"PSG": 1712, "Bastia": None}
 
 
 def test_predict_refuses_a_team_missing_from_the_team_names(predictor: MatchPredictor) -> None:
