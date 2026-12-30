@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from football_agent.predictor.config import TrainingConfig
+from football_agent.predictor.config import TrainingConfig, TrainingOptions
 from football_agent.predictor.evaluation import OUTCOMES
 from football_agent.predictor.features import FEATURE_COLUMNS, build_features
 from football_agent.predictor.prepare import load_dataset
@@ -17,9 +17,11 @@ from football_agent.predictor.train import (
     cross_validate,
     feature_importance,
     fold_parts,
+    no_fans_weights,
     recency_weights,
     run_experiment,
     train_model,
+    training_weights,
 )
 
 
@@ -60,6 +62,30 @@ def test_recency_weights_count_the_age_from_the_last_season_given() -> None:
     weights = recency_weights(pd.Series([2016, 2017]), half_life=1)
 
     assert weights == pytest.approx([0.5, 1])
+
+
+def test_no_fans_weights_cover_2020_03_08_to_2021_06_30_both_included() -> None:
+    dates = pd.Series(pd.to_datetime(["2020-03-07", "2020-03-08", "2021-06-30", "2021-07-01"]))
+
+    assert no_fans_weights(dates, weight=0.5).tolist() == [1, 0.5, 0.5, 1]
+
+
+def test_training_weights_multiply_the_no_fans_and_recency_weights() -> None:
+    train = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2019-01-05", "2020-10-03", "2021-09-11"]),
+            "season": [2018, 2020, 2021],
+        }
+    )
+    options = TrainingOptions(early_stopping_rounds=None, half_life_seasons=1, no_fans_weight=0.5)
+
+    assert training_weights(train, options).tolist() == [0.125, 0.25, 1]
+
+
+def test_training_weights_are_all_one_by_default() -> None:
+    train = pd.DataFrame({"date": pd.to_datetime(["2020-10-03"]), "season": [2020]})
+
+    assert training_weights(train, TrainingOptions(early_stopping_rounds=None)).tolist() == [1]
 
 
 def test_train_model_with_a_half_life_learns_differently(

@@ -79,6 +79,8 @@ class TrainingOptions(StrictModel):
     early_stopping_rounds: int | None = Field(gt=0)
     # Seasons after which a match counts half as much; None weighs every season the same.
     half_life_seasons: float | None = Field(default=None, gt=0)
+    # Weight of the matches played without fans, whose home advantage was much smaller.
+    no_fans_weight: float = Field(default=1, gt=0, le=1)
 
 
 class TrainingConfig(StrictModel):

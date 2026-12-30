@@ -85,6 +85,9 @@ unscored.
 0.0034 per match, almost all of it on 2023-24. Weighing each season half as much as the one five
 seasons after it lowers it by 0.0023 ± 0.0028, this time on all three seasons. Both are rejected:
 with about 5,400 matches scored, a gain below about 0.003 per match cannot be told apart from noise.
+With the Elo ratings, halving the weight of the matches played without fans raises the log-loss by
+0.0008 ± 0.0018, a little on each season: what they tell about the teams' strength outweighs their
+smaller home advantage.
 
 **Tracking.** Datasets and training runs are described by YAML configs in [`configs/`](configs).
 Each run is tracked in MLflow, and the chosen one is registered as the `champion` version of the
@@ -148,9 +151,9 @@ once.
 - [ ] **Better agent**: system prompt and tool outputs, each change measured by the evaluation
 - [ ] **Online demo**: the chat page hosted publicly with the fine-tuned model
 - [ ] **Better predictor**, each step judged by the cross-validation: history back to 2007-08
-  and recent seasons weighted more (both rejected), an Elo rating (kept), then less weight on the
-  matches played without fans, recency-weighted form, shots and corners, hyperparameter tuning,
-  and a final score on the held-out test seasons
+  and recent seasons weighted more (both rejected), an Elo rating (kept), less weight on the
+  matches played without fans (rejected), then recency-weighted form, shots and corners,
+  hyperparameter tuning, and a final score on the held-out test seasons
 - [ ] **Team names**: map the teams of the two data sources automatically, from the matches they
   share, instead of by hand each season
 

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
 
-from football_agent.predictor.config import TrainingConfig, load_training_config
+from football_agent.predictor.config import TrainingConfig, TrainingOptions, load_training_config
 from football_agent.predictor.evaluation import (
     OUTCOMES,
     market_probabilities,
@@ -24,6 +24,9 @@ EXPERIMENT_NAME = "match-outcome"
 # What identifies a scored match, so that two runs can be compared match by match.
 MATCH_COLUMNS = ["season", "date", "home_team", "away_team", "result"]
 MATCH_SCORES_FILE = "match_scores.csv"
+# Matches behind closed doors in all 5 leagues; matches with reduced crowds count as with fans.
+NO_FANS_START = pd.Timestamp("2020-03-08")
+NO_FANS_END = pd.Timestamp("2021-06-30")
 
 
 def recency_weights(seasons: pd.Series, half_life: float) -> np.ndarray:
@@ -33,11 +36,27 @@ def recency_weights(seasons: pd.Series, half_life: float) -> np.ndarray:
     return 0.5 ** (age / half_life).to_numpy()
 
 
+def no_fans_weights(dates: pd.Series, weight: float) -> np.ndarray:
+    """Weight of each match: `weight` if it was played without fans, 1 otherwise."""
+    without_fans = dates.between(NO_FANS_START, NO_FANS_END)
+    return np.where(without_fans, weight, 1.0)
+
+
+def training_weights(train: pd.DataFrame, options: TrainingOptions) -> np.ndarray:
+    """Weight of each training match: its no-fans weight, times its recency weight when a
+    half-life is set."""
+    weights = no_fans_weights(train["date"], options.no_fans_weight)
+    if options.half_life_seasons is not None:
+        weights = weights * recency_weights(train["season"], options.half_life_seasons)
+    return weights
+
+
 def train_model(
     train: pd.DataFrame, validation: pd.DataFrame, config: TrainingConfig
 ) -> LGBMClassifier:
     """Train on `train`; with early stopping, stop when the validation log-loss stops improving.
-    With a half-life, older seasons of `train` weigh less."""
+    The matches of `train` played without fans, and with a half-life its older seasons, weigh
+    less."""
     # Labels are encoded as OUTCOMES indices, so probability column i is OUTCOMES[i]. LightGBM's
     # eval_y does not accept text labels.
     codes = {outcome: code for code, outcome in enumerate(OUTCOMES)}
@@ -51,10 +70,12 @@ def train_model(
                 lightgbm.early_stopping(config.training.early_stopping_rounds, verbose=False)
             ],
         }
-    half_life = config.training.half_life_seasons
-    if half_life is not None:
-        fit_options["sample_weight"] = recency_weights(train["season"], half_life)
-    model.fit(train[config.features], train["result"].map(codes), **fit_options)
+    model.fit(
+        train[config.features],
+        train["result"].map(codes),
+        sample_weight=training_weights(train, config.training),
+        **fit_options,
+    )
     if len(model.classes_) != len(OUTCOMES):
         raise ValueError(f"Training data covers only classes {list(model.classes_)}.")
     return model
@@ -154,6 +175,7 @@ def run_experiment(dataset_dir: Path, config: TrainingConfig) -> dict[str, float
                 "fit_seasons": f"{fit['season'].min()}-{fit['season'].max()}",
                 "early_stopping_rounds": config.training.early_stopping_rounds,
                 "half_life_seasons": config.training.half_life_seasons,
+                "no_fans_weight": config.training.no_fans_weight,
                 **model.get_params(),
             }
         )
