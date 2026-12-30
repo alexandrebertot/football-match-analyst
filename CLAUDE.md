@@ -46,7 +46,7 @@ notebooks/         # exploration only, never imported by src/
   `ollama create football-qwen -f ollama/Modelfile` for the 9B)
 - Lint and format: `uv run ruff check --fix . && uv run ruff format .`
 - Tests: `uv run pytest`
-- API (needs Ollama running and a `champion` model in `mlflow.db`; refreshes the current season
+- API (needs Ollama running and a `production` model in `mlflow.db`; refreshes the current season
   at start-up): `uv run --env-file .env uvicorn football_agent.app:app --reload`
 - Predictor data: `uv run python -m football_agent.predictor.data` (downloads each finished season
   once and the season under way every time)
@@ -62,9 +62,13 @@ notebooks/         # exploration only, never imported by src/
   the decision are recorded in the candidate run)
 - Predictor champion: `uv run python -m football_agent.predictor.registry --run <run name>`
   (registers the latest run with that name as a new version of `match-outcome` and moves the
-  `champion` alias to it; the agent always loads `models:/match-outcome@champion`)
+  `champion` alias to it: the model chosen on the cross-validation and scored on the test seasons)
 - Predictor final score: `uv run python -m football_agent.predictor.final_score` (scores the champion
   once on its held-out test seasons and records it in its MLflow run; later calls return that score)
+- Predictor production model: `uv run python -m football_agent.predictor.retrain` (after each new
+  champion: trains its recipe on every season of its dataset, test ones included, and moves the
+  `production` alias to the result; the agent always loads `models:/match-outcome@production`.
+  Never score this model on the test seasons: it has seen them)
 - Evaluation snapshot: `uv run --env-file .env python -m football_agent.agent_eval.snapshot`
   (records the standings, teams and season matches of every competition into
   `data/snapshots/<date>.json`, about 2 minutes because of the API rate limit)

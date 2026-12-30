@@ -15,7 +15,7 @@ from football_agent.predictor.train import run_experiment
 @pytest.fixture
 def champion_run_id(tracking: None, dataset_dir: Path, training_config: TrainingConfig) -> str:
     run_experiment(dataset_dir, training_config)
-    return promote_run("test-run").run_id
+    return promote_run("test-run", CHAMPION_ALIAS).run_id
 
 
 def test_score_champion_on_test_records_the_scores_in_the_champion_run(

@@ -19,7 +19,7 @@ flowchart LR
     agent --> tools{Tools}
     tools -->|standings, matches, form| fdo[("football-data.org API<br/>+ SQLite cache")]
     tools -->|predict_match| predictor[LightGBM predictor]
-    predictor --> registry[("MLflow registry<br/>match-outcome@champion")]
+    predictor --> registry[("MLflow registry<br/>match-outcome@production")]
     predictor --> history[("football-data.co.uk<br/>match history")]
 ```
 
@@ -93,9 +93,16 @@ the open Transfermarkt dataset (market values) stopped in June 2026, FBref lost 
 January 2026, football-data.co.uk only has them since 2026-27, and line-ups come out about an hour
 before kick-off, too late for most questions.
 
+**In production.** The champion never learned from the seasons after 2022-23, which kept its test
+score honest. The API runs the same recipe retrained on 2016-17 to 2024-25, with 2025-26 for early
+stopping. This model has seen the test seasons, so it gets no test score of its own: the scores above
+are the champion's. On the first 500 matches of 2026-27, which neither model had seen, the two cannot
+be told apart (+0.0017 ± 0.0092). This was only a check that retraining broke nothing: the retrained
+model was to be dropped only if it was clearly worse.
+
 **Tracking.** Datasets and training runs are described by YAML configs in [`configs/`](configs).
-Each run is tracked in MLflow, and the chosen one is registered as the `champion` version of the
-`match-outcome` model, which the API loads at start-up.
+Each run is tracked in MLflow. In its registry, the `match-outcome` model has two aliases: `champion`,
+the version chosen and tested, and `production`, the retrained one, which the API loads at start-up.
 
 ## Agent evaluation
 
@@ -173,12 +180,14 @@ echo "FOOTBALL_DATA_API_KEY=<your key>" > .env
 # The LLM: Qwen 3.5 4B with an 8,192-token context
 ollama create football-qwen-4b -f ollama/Modelfile.4b
 
-# The predictor: download the history, build the dataset, train, promote to champion, test
+# The predictor: download the history, build the dataset, train, promote to champion, test, then
+# retrain on recent seasons for the API
 uv run python -m football_agent.predictor.data
 uv run python -m football_agent.predictor.prepare --config configs/datasets/last5_elo.yaml
 uv run python -m football_agent.predictor.train --config configs/training/plus_elo.yaml
 uv run python -m football_agent.predictor.registry --run plus-elo
 uv run python -m football_agent.predictor.final_score   # test score, computed once per champion
+uv run python -m football_agent.predictor.retrain
 
 # The API
 uv run --env-file .env uvicorn football_agent.app:app

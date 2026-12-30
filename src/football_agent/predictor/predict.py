@@ -9,7 +9,7 @@ from lightgbm import LGBMClassifier
 from football_agent.predictor.data import load_history
 from football_agent.predictor.evaluation import OUTCOMES
 from football_agent.predictor.features import ELO_COLUMNS, build_features
-from football_agent.predictor.registry import load_champion
+from football_agent.predictor.registry import PRODUCTION_ALIAS, load_registered_model
 from football_agent.predictor.teams import load_team_names
 
 # How each averaged statistic of a team is named for the LLM: explicit, with its unit.
@@ -98,8 +98,8 @@ class MatchPredictor:
 
 
 def load_predictor(data_dir: Path, today: date) -> MatchPredictor:
-    """Load the champion model, its form window, the match history and the team names."""
-    model, dataset_config = load_champion()
+    """Load the production model, its form window, the match history and the team names."""
+    model, dataset_config = load_registered_model(PRODUCTION_ALIAS)
     return MatchPredictor(
         model=model,
         form_window=dataset_config.features.form_window,
