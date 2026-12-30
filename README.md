@@ -35,7 +35,7 @@ and each tool call with its arguments and result.
 | `get_standings` | League table of a competition and season |
 | `get_matches` | Matches over a period, a matchday or a team's whole season (40 at most): scores of finished ones, status of upcoming ones |
 | `get_team_form` | A team's last results: record, points and a form string such as `WWDLW` |
-| `predict_match` | Home win, draw and away win probabilities, with the recent form the model used (league matches only) |
+| `predict_match` | Home win, draw and away win probabilities, with the Elo ratings and the recent form the model used (league matches only) |
 
 ## Match predictor
 
@@ -63,23 +63,20 @@ confidence interval of the difference below zero.
 
 | Model | Cross-validation, 2021-22 to 2023-24 | **Test, 2024-25 and 2025-26** |
 | --- | --- | --- |
-| Naive: outcome frequencies of the earlier seasons | 1.0725 | 1.0750 |
-| **LightGBM champion, 6 features** | 1.0255 | **1.0285** |
-| Candidate: champion features + Elo ratings | 0.9921 | not scored yet |
+| Naive: outcome frequencies of the earlier seasons | 1.0725 | 1.0749 |
+| Previous champion: 5-match averages, 6 features | 1.0255 | 1.0285 |
+| **LightGBM champion: the same + Elo ratings, 8 features** | 0.9921 | **0.9996** |
 | Bookmakers' closing odds | 0.9684 | 0.9691 |
 
-It closes 45% of the gap between the naive baseline and the closing odds in cross-validation, and
-44% on the test seasons. From one season to the next, that share goes from 40% (2021-22) to 51%
-(2022-23): a single validation season is a noisy judge. The champion was chosen on 2023-24 alone,
-before the cross-validation existed; it is now the baseline that new features must beat. Beating
-the odds is not expected: they include team news, injuries and line-ups that match statistics do
-not.
+The champion closes 77% of the gap between the naive baseline and the closing odds in
+cross-validation, and 71% on the test seasons, against 45% and 44% for the previous one. It was
+chosen on the cross-validation alone, then scored once on the test seasons, after that choice.
+Beating the odds is not expected: they include team news, injuries and line-ups that match
+statistics do not.
 
-**The Elo ratings** lower the log-loss by 0.0334 ± 0.0075 per match, by about as much on each of the
-three seasons, and close 77% of the gap: the 5-match averages miss the long-term strength of a team
-and of its opponents. The ratings bring two thirds of the trees' gain. The candidate is the baseline
-of the next steps. Until the last one, the API keeps the champion and the test seasons stay
-unscored.
+**The Elo ratings** lower the log-loss by 0.0334 ± 0.0075 per match in cross-validation, by about as
+much on each of the three seasons: the 5-match averages miss the long-term strength of a team and of
+its opponents. The ratings bring two thirds of the trees' gain.
 
 **What did not help.** Training from 2007-08 instead of 2016-17 lowers the log-loss by 0.0024 ±
 0.0034 per match, almost all of it on 2023-24. Weighing each season half as much as the one five
@@ -88,6 +85,13 @@ with about 5,400 matches scored, a gain below about 0.003 per match cannot be to
 With the Elo ratings, halving the weight of the matches played without fans raises the log-loss by
 0.0008 ± 0.0018, a little on each season: what they tell about the teams' strength outweighs their
 smaller home advantage.
+
+**Why it stops there.** The ideas left on the same data (recency-weighted form, corners,
+hyperparameter tuning) were expected to gain less than the 0.003 that the validation can detect. No
+free source found for new data had a long history, the current season and clear terms of use at once:
+the open Transfermarkt dataset (market values) stopped in June 2026, FBref lost its expected goals in
+January 2026, football-data.co.uk only has them since 2026-27, and line-ups come out about an hour
+before kick-off, too late for most questions.
 
 **Tracking.** Datasets and training runs are described by YAML configs in [`configs/`](configs).
 Each run is tracked in MLflow, and the chosen one is registered as the `champion` version of the
@@ -150,10 +154,9 @@ once.
   nothing leaks into the evaluation
 - [ ] **Better agent**: system prompt and tool outputs, each change measured by the evaluation
 - [ ] **Online demo**: the chat page hosted publicly with the fine-tuned model
-- [ ] **Better predictor**, each step judged by the cross-validation: history back to 2007-08
-  and recent seasons weighted more (both rejected), an Elo rating (kept), less weight on the
-  matches played without fans (rejected), then recency-weighted form, shots and corners,
-  hyperparameter tuning, and a final score on the held-out test seasons
+- [x] **Better predictor**, each step judged by the cross-validation: history back to 2007-08,
+  recent seasons weighted more and less weight on the matches played without fans (all rejected),
+  an Elo rating (kept), then a final score on the held-out test seasons
 - [ ] **Team names**: map the teams of the two data sources automatically, from the matches they
   share, instead of by hand each season
 
@@ -172,9 +175,9 @@ ollama create football-qwen-4b -f ollama/Modelfile.4b
 
 # The predictor: download the history, build the dataset, train, promote to champion, test
 uv run python -m football_agent.predictor.data
-uv run python -m football_agent.predictor.prepare --config configs/datasets/last5.yaml
-uv run python -m football_agent.predictor.train --config configs/training/plus_shots_on_target_against.yaml
-uv run python -m football_agent.predictor.registry --run plus-shots-on-target-against
+uv run python -m football_agent.predictor.prepare --config configs/datasets/last5_elo.yaml
+uv run python -m football_agent.predictor.train --config configs/training/plus_elo.yaml
+uv run python -m football_agent.predictor.registry --run plus-elo
 uv run python -m football_agent.predictor.final_score   # test score, computed once per champion
 
 # The API
