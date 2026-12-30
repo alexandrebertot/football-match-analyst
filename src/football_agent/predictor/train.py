@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
 
-from football_agent.predictor.config import TrainingConfig, TrainingOptions, load_training_config
+from football_agent.predictor.config import (
+    DatasetConfig,
+    TrainingConfig,
+    TrainingOptions,
+    load_training_config,
+)
 from football_agent.predictor.evaluation import (
     OUTCOMES,
     market_probabilities,
@@ -24,6 +29,7 @@ EXPERIMENT_NAME = "match-outcome"
 # What identifies a scored match, so that two runs can be compared match by match.
 MATCH_COLUMNS = ["season", "date", "home_team", "away_team", "result"]
 MATCH_SCORES_FILE = "match_scores.csv"
+TRAINING_CONFIG_FILE = "training_config.yaml"
 # Matches behind closed doors in all 5 leagues; matches with reduced crowds count as with fans.
 NO_FANS_START = pd.Timestamp("2020-03-08")
 NO_FANS_END = pd.Timestamp("2021-06-30")
@@ -139,6 +145,33 @@ def feature_importance(model: LGBMClassifier) -> dict[str, dict[str, float]]:
     }
 
 
+def train_and_record(
+    rows: pd.DataFrame, season: int, config: TrainingConfig, dataset_config: DatasetConfig
+) -> None:
+    """Train the model that would predict `season`, on the seasons of `rows` before it, and record
+    it in the active MLflow run with the configs that made it."""
+    early_stopping = config.training.early_stopping_rounds is not None
+    fit, stopping, _ = fold_parts(rows, season, early_stopping)
+    model = train_model(fit, stopping, config)
+    mlflow.log_params(
+        {
+            "dataset": dataset_config.name,
+            "features": ",".join(config.features),
+            "form_window": dataset_config.features.form_window,
+            "fit_seasons": f"{fit['season'].min()}-{fit['season'].max()}",
+            "early_stopping_rounds": config.training.early_stopping_rounds,
+            "half_life_seasons": config.training.half_life_seasons,
+            "no_fans_weight": config.training.no_fans_weight,
+            **model.get_params(),
+        }
+    )
+    mlflow.log_metric("iterations", model.best_iteration_ or model.n_estimators_)
+    mlflow.log_dict(config.model_dump(), TRAINING_CONFIG_FILE)
+    mlflow.log_dict(dataset_config.model_dump(), "dataset_config.yaml")
+    mlflow.log_dict(feature_importance(model), "feature_importance.json")
+    mlflow.lightgbm.log_model(model, name="model")
+
+
 def run_experiment(dataset_dir: Path, config: TrainingConfig) -> dict[str, float]:
     """Cross-validate a config on the validation seasons of a prepared dataset, train the model to
     keep on the seasons before the test ones, and record everything in MLflow."""
@@ -160,31 +193,17 @@ def run_experiment(dataset_dir: Path, config: TrainingConfig) -> dict[str, float
             mlflow.log_input(mlflow.data.from_pandas(rows, name=name), context=context)
         scores = cross_validate(before_test, split.validation.to_range(), config)
         metrics = summarize_folds(scores)
-        # The model to keep is trained like one more fold, the one that would score the first
-        # test season, so that the cross-validation measures the recipe that makes it.
-        early_stopping = config.training.early_stopping_rounds is not None
-        fit, stopping, _ = fold_parts(before_test, split.test.first, early_stopping)
-        model = train_model(fit, stopping, config)
         mlflow.log_params(
             {
-                "dataset": dataset_config.name,
-                "features": ",".join(config.features),
-                "form_window": dataset_config.features.form_window,
                 "train_seasons": f"{split.train.first}-{split.train.last}",
                 "validation_seasons": f"{split.validation.first}-{split.validation.last}",
-                "fit_seasons": f"{fit['season'].min()}-{fit['season'].max()}",
-                "early_stopping_rounds": config.training.early_stopping_rounds,
-                "half_life_seasons": config.training.half_life_seasons,
-                "no_fans_weight": config.training.no_fans_weight,
-                **model.get_params(),
             }
         )
-        mlflow.log_metrics({**metrics, "iterations": model.best_iteration_ or model.n_estimators_})
+        mlflow.log_metrics(metrics)
         mlflow.log_text(scores.to_csv(index=False), MATCH_SCORES_FILE)
-        mlflow.log_dict(config.model_dump(), "training_config.yaml")
-        mlflow.log_dict(dataset_config.model_dump(), "dataset_config.yaml")
-        mlflow.log_dict(feature_importance(model), "feature_importance.json")
-        mlflow.lightgbm.log_model(model, name="model")
+        # The model to keep is trained like one more fold, the one that would score the first
+        # test season, so that the cross-validation measures the recipe that makes it.
+        train_and_record(before_test, split.test.first, config, dataset_config)
     return metrics
 
 

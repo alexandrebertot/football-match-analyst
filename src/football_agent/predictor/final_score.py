@@ -6,7 +6,7 @@ from mlflow import MlflowClient
 
 from football_agent.predictor.evaluation import compare_with_baselines, gap_closed
 from football_agent.predictor.prepare import PROCESSED_DATA_DIR, load_dataset
-from football_agent.predictor.registry import CHAMPION_ALIAS, MODEL_NAME, load_champion
+from football_agent.predictor.registry import CHAMPION_ALIAS, MODEL_NAME, load_registered_model
 
 # Same naming as the validation metrics that train.py logs.
 TEST_METRICS = {
@@ -29,7 +29,7 @@ def score_champion_on_test(processed_dir: Path) -> dict[str, float]:
     if TEST_METRICS["log_loss"] in recorded:
         return {name: recorded[metric] for name, metric in TEST_METRICS.items()}
 
-    model, dataset_config = load_champion()
+    model, dataset_config = load_registered_model(CHAMPION_ALIAS)
     _, parts = load_dataset(processed_dir / dataset_config.name)
     test = parts["test"]
     probabilities = model.predict_proba(test[model.feature_name_])
