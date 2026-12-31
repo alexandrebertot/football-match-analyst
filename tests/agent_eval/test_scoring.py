@@ -119,6 +119,32 @@ def test_fact_found_wants_the_home_team_first_for_a_draw_too() -> None:
     assert not fact_found(draw, "Nice 1-1 Lens")
 
 
+def last_match(score: str, reversed_score: str) -> Fact:
+    """The score of Lazio's last match, away at Venezia."""
+    return Fact(
+        "score of Venezia vs Lazio",
+        (score, reversed_score),
+        home=("Venezia",),
+        away=("Lazio",),
+        subject=("Lazio",),
+    )
+
+
+def test_fact_found_refuses_the_right_score_with_the_wrong_winner() -> None:
+    lazio_won = last_match("0-2", "2-0")
+
+    assert fact_found(lazio_won, "They played against **Venezia** away and **won** 0-2.")
+    assert not fact_found(lazio_won, "They played against **Venezia** at home and lost 0-2.")
+
+
+def test_fact_found_accepts_an_answer_that_announces_no_winner() -> None:
+    assert fact_found(last_match("0-2", "2-0"), "Venezia 0-2 Lazio")
+
+
+def test_fact_found_checks_no_winner_after_a_draw() -> None:
+    assert fact_found(last_match("1-1", "1-1"), "Lazio drew 1-1 after they lost the ball.")
+
+
 BOLOGNA = (
     "Bologna's last Serie A match was a 1-1 draw against Torino, played on Saturday, "
     "September 19th, 2026."

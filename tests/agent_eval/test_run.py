@@ -76,7 +76,13 @@ def test_evaluation_data_asks_every_question_once_per_pass() -> None:
         "competition": "FL1",
         "language": "en",
         "facts": [
-            {"description": "position 2", "spellings": ("2nd", "second"), "home": (), "away": ()}
+            {
+                "description": "position 2",
+                "spellings": ("2nd", "second"),
+                "home": (),
+                "away": (),
+                "subject": (),
+            }
         ],
     }
     assert rows[1]["tags"] == {

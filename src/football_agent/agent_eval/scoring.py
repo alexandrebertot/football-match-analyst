@@ -5,6 +5,7 @@ from typing import Any
 from langdetect import DetectorFactory, detect
 from langdetect.lang_detect_exception import LangDetectException
 
+from football_agent.agent_eval.winner import claimed_winners
 from football_agent.tools import normalize_name
 
 # LLMs often write typographic dashes and apostrophes where the tools return plain ones.
@@ -22,13 +23,15 @@ class Fact:
     """Something the answer must state, with every spelling accepted for it.
 
     A score also has the names of its `home` and `away` teams: its spellings are then the score
-    seen from the home team, followed by the score seen from the away team.
+    seen from the home team, followed by the score seen from the away team. `subject` is the one
+    of both teams that the question is about, if any.
     """
 
     description: str
     spellings: tuple[str, ...]
     home: tuple[str, ...] = ()
     away: tuple[str, ...] = ()
+    subject: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,9 +65,9 @@ def whole_word(spellings: tuple[str, ...]) -> str:
 
 def fact_found(fact: Fact, answer: str) -> bool:
     """Whether the answer states the fact in one of its accepted spellings, without writing a
-    match in the wrong order."""
+    match in the wrong order or announcing the wrong winner."""
     stated = re.search(whole_word(fact.spellings), normalize_text(answer)) is not None
-    return stated and not fixture_reversed(fact, answer)
+    return stated and not fixture_reversed(fact, answer) and not wrong_winner(fact, answer)
 
 
 def fixture_reversed(fact: Fact, answer: str) -> bool:
@@ -88,6 +91,21 @@ def fixture_reversed(fact: Fact, answer: str) -> bool:
                 home_first = home_place.start() < away_place.start()
                 right_orders.add(home_first and goals[0] == fact.spellings[0])
     return right_orders == {False}
+
+
+def wrong_winner(fact: Fact, answer: str) -> bool:
+    """Whether the answer only announces the team that lost as the winner, such as 'PSG lost 2-1'
+    when they won 2-1. False for a draw, or when it announces no winner we can recognise."""
+    if not fact.subject:
+        return False
+    home_goals, away_goals = map(int, fact.spellings[0].split("-"))
+    if home_goals == away_goals:
+        return False
+    winner = fact.home if home_goals > away_goals else fact.away
+    opponent = fact.away if fact.subject == fact.home else fact.home
+    text = "\n".join(normalize_text(line) for line in answer.replace("*", "").splitlines())
+    winners = claimed_winners(text, whole_word(fact.subject), whole_word(opponent))
+    return bool(winners) and ("team" if winner == fact.subject else "opponent") not in winners
 
 
 def answered_in(answer: str, language: str) -> bool:
