@@ -349,10 +349,16 @@ def team_fact(team: str, full_names: dict[str, str]) -> Fact:
     return Fact(team, (team, full_names[team]))
 
 
-def score_fact(score: str, description: str) -> Fact:
-    # "2-1" for the home team is "1-2" when the answer starts with the away team.
-    home, away = score.split("-")
-    return Fact(description, (score, f"{away}-{home}"))
+def score_fact(match: dict[str, Any], full_names: dict[str, str]) -> Fact:
+    # A sentence about the away team may give its goals first: "Nice lost 1-2 at Lens".
+    home, away = match["home"], match["away"]
+    home_goals, away_goals = match["score"].split("-")
+    return Fact(
+        f"score of {home} vs {away}",
+        (match["score"], f"{away_goals}-{home_goals}"),
+        home=(home, full_names[home]),
+        away=(away, full_names[away]),
+    )
 
 
 def probability_fact(description: str, probability: float) -> Fact:
@@ -390,7 +396,7 @@ def form_points_facts(form: dict[str, Any]) -> list[Fact]:
 def last_result_facts(form: dict[str, Any], full_names: dict[str, str]) -> list[Fact]:
     match = form["matches"][-1]
     return [
-        score_fact(match["score"], "score of the last match"),
+        score_fact(match, full_names),
         team_fact(opponent(match, form["team"]), full_names),
     ]
 
@@ -404,12 +410,8 @@ def next_match_facts(
     return [team_fact(opponent(min(upcoming, key=lambda m: m["date"]), team), full_names)]
 
 
-def day_results_facts(matches: list[dict[str, Any]]) -> list[Fact]:
-    return [
-        score_fact(match["score"], f"score of {match['home']} vs {match['away']}")
-        for match in matches
-        if match["status"] == "FINISHED"
-    ]
+def day_results_facts(matches: list[dict[str, Any]], full_names: dict[str, str]) -> list[Fact]:
+    return [score_fact(match, full_names) for match in matches if match["status"] == "FINISHED"]
 
 
 def prediction_facts(prediction: dict[str, Any]) -> list[Fact]:
@@ -442,7 +444,7 @@ def expected_facts(case: EvalCase, context: ToolContext) -> list[Fact]:
         case "next_match":
             return next_match_facts(result, case.team, full_names)
         case "day_results" | "matchday_results":
-            return day_results_facts(result)
+            return day_results_facts(result, full_names)
         case "prediction":
             return prediction_facts(result)
     raise ValueError(f"Unknown kind of case '{case.kind}'.")

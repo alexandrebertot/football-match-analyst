@@ -2,7 +2,7 @@ import argparse
 import json
 import math
 import os
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -37,10 +37,7 @@ def evaluation_data(
                 "tools": list(ACCEPTED_TOOLS[case.kind]),
                 "competition": case.competition,
                 "language": case.language,
-                "facts": [
-                    {"description": fact.description, "spellings": list(fact.spellings)}
-                    for fact in case_facts
-                ],
+                "facts": [asdict(fact) for fact in case_facts],
             },
             "tags": {
                 "model": model,
@@ -83,7 +80,7 @@ def parse_arguments(text: str) -> dict[str, Any]:
 def answer_score(outputs: str | None, expectations: dict[str, Any], trace: Trace) -> list[Feedback]:
     # None when the agent raised (cut-off or empty reply, too many rounds): the answer fails.
     text = outputs or ""
-    facts = [Fact(fact["description"], tuple(fact["spellings"])) for fact in expectations["facts"]]
+    facts = [Fact(**fact) for fact in expectations["facts"]]
     score = score_case(
         text,
         tool_calls_from_trace(trace),
