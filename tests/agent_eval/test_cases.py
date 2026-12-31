@@ -298,9 +298,25 @@ def test_team_fact_accepts_the_short_and_the_full_name() -> None:
     assert fact_found(fact, "Paris Saint-Germain FC lead.")
 
 
-@pytest.mark.parametrize("answer", ["Lens won 2-1.", "Nice lost 1-2 at Lens."])
-def test_score_fact_accepts_both_orientations(answer: str) -> None:
-    assert fact_found(score_fact("2-1", "score"), answer)
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("Lens won 2-1.", True),
+        ("Nice lost 1-2 at Lens.", True),
+        ("Racing Club de Lens 2-1 OGC Nice", True),
+        ("Racing Club de Lens 1-2 OGC Nice", False),
+    ],
+)
+def test_score_fact_knows_the_score_and_the_names_of_both_teams(
+    answer: str, expected: bool
+) -> None:
+    match = {"home": "RC Lens", "away": "Nice", "score": "2-1"}
+    full_names = {"RC Lens": "Racing Club de Lens", "Nice": "OGC Nice"}
+
+    fact = score_fact(match, full_names)
+
+    assert fact.description == "score of RC Lens vs Nice"
+    assert fact_found(fact, answer) is expected
 
 
 @pytest.mark.parametrize("answer", ["57.9%", "58%", "57.9 percent", "0.579", "0.58"])

@@ -75,7 +75,9 @@ def test_evaluation_data_asks_every_question_once_per_pass() -> None:
         "tools": ["get_standings"],
         "competition": "FL1",
         "language": "en",
-        "facts": [{"description": "position 2", "spellings": ["2nd", "second"]}],
+        "facts": [
+            {"description": "position 2", "spellings": ("2nd", "second"), "home": (), "away": ()}
+        ],
     }
     assert rows[1]["tags"] == {
         "model": "football-qwen-2b",

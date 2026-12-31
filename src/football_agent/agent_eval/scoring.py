@@ -11,14 +11,24 @@ from football_agent.tools import normalize_name
 PLAIN_CHARACTERS = str.maketrans({"–": "-", "—": "-", "−": "-", "’": "'", "‘": "'"})
 # langdetect samples the text at random: a fixed seed gives the same verdict for the same answer.
 DetectorFactory.seed = 0
+# What may stand between two teams and their score in a list or a table: "PSG vs Lyon: 2-1",
+# "| PSG | Lyon | 2-1 |". Words are excluded: in "Lyon lost 2-1 to PSG", the order of the goals is
+# not the order of the teams.
+SEPARATOR = r"(?:[\s|:*-]|\bvs?\b\.?|\bcontre\b)*"
 
 
 @dataclass(frozen=True)
 class Fact:
-    """Something the answer must state, with every spelling accepted for it."""
+    """Something the answer must state, with every spelling accepted for it.
+
+    A score also has the names of its `home` and `away` teams: its spellings are then the score
+    seen from the home team, followed by the score seen from the away team.
+    """
 
     description: str
     spellings: tuple[str, ...]
+    home: tuple[str, ...] = ()
+    away: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,16 +49,45 @@ def normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def fact_found(fact: Fact, answer: str) -> bool:
-    """Whether the answer states the fact in one of its accepted spellings, as a whole word:
-    '15' must not match inside '2015', '1.5' or '15.5'."""
-    text = normalize_text(answer)
+def whole_word(spellings: tuple[str, ...]) -> str:
+    """A pattern for any of the spellings as a whole word: '15' must not match inside '2015',
+    '1.5' or '15.5'."""
     # [^\W_] is a letter or a digit: unlike \w it excludes "_", so Markdown italics like
     # "_Lens_" still count as the whole word "lens".
-    return any(
-        re.search(rf"(?<![^\W_])(?<!\.){re.escape(normalize_text(spelling))}(?![^\W_]|\.\d)", text)
-        for spelling in fact.spellings
-    )
+    # Longest first, so that "Real Madrid CF" is not read as "Real Madrid" followed by "CF".
+    longest_first = sorted(map(normalize_text, spellings), key=len, reverse=True)
+    any_spelling = "|".join(map(re.escape, longest_first))
+    return rf"(?<![^\W_])(?<!\.)(?:{any_spelling})(?![^\W_]|\.\d)"
+
+
+def fact_found(fact: Fact, answer: str) -> bool:
+    """Whether the answer states the fact in one of its accepted spellings, without writing a
+    match in the wrong order."""
+    stated = re.search(whole_word(fact.spellings), normalize_text(answer)) is not None
+    return stated and not fixture_reversed(fact, answer)
+
+
+def fixture_reversed(fact: Fact, answer: str) -> bool:
+    """Whether the answer only writes the score next to its teams in the wrong order: PSG 2-1 Lyon,
+    played in Paris, is neither 'PSG 1-2 Lyon' nor 'Lyon 1-2 PSG', as the home team comes first.
+    False when it never writes both teams next to the score."""
+    if not fact.home:
+        return False
+    home, away, score = whole_word(fact.home), whole_word(fact.away), whole_word(fact.spellings)
+    # Teams and scores that follow each other with nothing but separators between them. A team
+    # after "vs" is not the first one: the team before it goes by a name we do not know.
+    fixture = re.compile(rf"(?<!vs )(?:(?:{home}|{away}|{score}){SEPARATOR})+")
+    right_orders = set()
+    # Line by line: in a table, the end of a row and the start of the next one are not a match.
+    for line in answer.splitlines():
+        for written in fixture.finditer(normalize_text(line)):
+            home_place, away_place, goals = (
+                re.search(pattern, written[0]) for pattern in (home, away, score)
+            )
+            if home_place and away_place and goals:
+                home_first = home_place.start() < away_place.start()
+                right_orders.add(home_first and goals[0] == fact.spellings[0])
+    return right_orders == {False}
 
 
 def answered_in(answer: str, language: str) -> bool:
