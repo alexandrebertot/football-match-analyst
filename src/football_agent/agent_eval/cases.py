@@ -349,7 +349,11 @@ def team_fact(team: str, full_names: dict[str, str]) -> Fact:
     return Fact(team, (team, full_names[team]))
 
 
-def score_fact(match: dict[str, Any], full_names: dict[str, str]) -> Fact:
+def score_fact(
+    match: dict[str, Any], full_names: dict[str, str], subject: str | None = None
+) -> Fact:
+    """The score of `match`. With `subject`, the team the question is about, the answer must not
+    announce the wrong winner either."""
     # A sentence about the away team may give its goals first: "Nice lost 1-2 at Lens".
     home, away = match["home"], match["away"]
     home_goals, away_goals = match["score"].split("-")
@@ -358,6 +362,7 @@ def score_fact(match: dict[str, Any], full_names: dict[str, str]) -> Fact:
         (match["score"], f"{away_goals}-{home_goals}"),
         home=(home, full_names[home]),
         away=(away, full_names[away]),
+        subject=(subject, full_names[subject]) if subject else (),
     )
 
 
@@ -396,7 +401,7 @@ def form_points_facts(form: dict[str, Any]) -> list[Fact]:
 def last_result_facts(form: dict[str, Any], full_names: dict[str, str]) -> list[Fact]:
     match = form["matches"][-1]
     return [
-        score_fact(match, full_names),
+        score_fact(match, full_names, subject=form["team"]),
         team_fact(opponent(match, form["team"]), full_names),
     ]
 

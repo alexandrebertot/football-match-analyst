@@ -319,6 +319,17 @@ def test_score_fact_knows_the_score_and_the_names_of_both_teams(
     assert fact_found(fact, answer) is expected
 
 
+@pytest.mark.parametrize(
+    ("answer", "expected"), [("They won 2-1.", True), ("They lost 2-1.", False)]
+)
+def test_score_fact_with_a_subject_checks_the_winner(answer: str, expected: bool) -> None:
+    match = {"home": "Lens", "away": "Nice", "score": "2-1"}
+    full_names = {"Lens": "Racing Club de Lens", "Nice": "OGC Nice"}
+
+    assert fact_found(score_fact(match, full_names, subject="Lens"), answer) is expected
+    assert fact_found(score_fact(match, full_names), answer)
+
+
 @pytest.mark.parametrize("answer", ["57.9%", "58%", "57.9 percent", "0.579", "0.58"])
 def test_probability_fact_accepts_percentages_and_fractions(answer: str) -> None:
     assert fact_found(probability_fact("home win", 0.579), f"Home win: {answer}.")
